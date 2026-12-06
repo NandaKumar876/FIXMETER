@@ -1,85 +1,253 @@
 'use client';
-import { useState } from 'react';
-import { ArrowRight, Check, CirclePlay, Database, FileCheck2, Receipt, RotateCcw, ScanLine, ShieldCheck, Sparkles } from 'lucide-react';
+
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { ArrowRight, Check, CirclePlay, Database, FileCheck2, Receipt, RotateCcw, ScanLine, ShieldCheck, Sparkles } from 'lucide-react';
 import { money } from '@/core/billing';
 import { IssueTable } from './catalogues';
-import { request, useAction } from './data';
+import { request } from './data';
 import { Ledger } from './finance';
 import { acceptVerified, RepairList, verifyPending } from './repairs';
-import type { CatalogueDetail, Repair, UsageData } from './types';
-import { Badge, Button, PageHeading } from './ui';
+import type { CatalogueDetail, CatalogueSummary, Repair, UsageData } from './types';
+import { Badge, Button, Skeleton } from './ui';
+import styles from './demo.module.css';
 
-const stepLabels = ['Load sample catalogue', 'Scan catalogue', 'Generate proposals', 'Verify independently', 'Accept verified repairs', 'Sync usage and show receipt'];
-const stepIcons = [Database, ScanLine, Sparkles, ShieldCheck, FileCheck2, Receipt];
+const steps = [
+  { label: 'Load sample catalogue', detail: 'Start with 20 products from the Field Supply sample catalogue.', Icon: Database },
+  { label: 'Scan catalogue', detail: 'Find missing prices, inconsistent category names and malformed availability values.', Icon: ScanLine },
+  { label: 'Generate proposals', detail: 'Generate local proposals for five walkthrough products. P004 produces two identical proposals to demonstrate deduplication.', Icon: Sparkles },
+  { label: 'Verify independently', detail: 'Reproduce each correction from the source data. A missing price needs reliable evidence and a repeated repair is rejected.', Icon: ShieldCheck },
+  { label: 'Accept verified repairs', detail: 'Record your approval. Each accepted, unique correction creates one billable unit.', Icon: FileCheck2 },
+  { label: 'Sync usage and show receipt', detail: 'Send eligible usage to the configured billing provider and inspect the receipt.', Icon: Receipt },
+];
+
+type Snapshot = { catalogue?: CatalogueDetail; repairs: Repair[]; usage: UsageData };
+
+async function readSnapshot(id?: string): Promise<Snapshot> {
+  const catalogueId = id ?? (await request<CatalogueSummary[]>('catalogues')).find((row) => row.is_demo)?.id;
+  if (!catalogueId) {
+    const usage = await request<UsageData>('billing/usage');
+    return { repairs: [], usage: { ...usage, events: [] } };
+  }
+  const query = '?catalogue=' + encodeURIComponent(catalogueId);
+  const [catalogue, repairs, usage] = await Promise.all([
+    request<CatalogueDetail>('catalogues/' + catalogueId),
+    request<Repair[]>('repairs' + query),
+    request<UsageData>('billing/usage' + query),
+  ]);
+  return { catalogue, repairs, usage };
+}
+
+function currentStep(snapshot: Snapshot) {
+  if (!snapshot.catalogue) return 0;
+  if (!snapshot.catalogue.scanned_at) return 1;
+  if (!snapshot.repairs.length) return 2;
+  if (snapshot.repairs.some((repair) => !repair.status && !repair.decision)) return 3;
+  if (snapshot.repairs.some((repair) => repair.status === 'Verified' && !repair.decision)) return 4;
+  if (snapshot.usage.events.some((event) => ['Pending', 'Failed'].includes(event.status))) return 5;
+  return steps.length;
+}
+
+async function advance(snapshot: Snapshot) {
+  const id = snapshot.catalogue?.id;
+  if (!id) {
+    const catalogue = await request<CatalogueDetail>('demo/load', {});
+    return readSnapshot(catalogue.id);
+  }
+
+  switch (currentStep(snapshot)) {
+    case 1: await request('catalogues/' + id + '/scan', {}); break;
+    case 2: await request('catalogues/' + id + '/repair', {}); break;
+    case 3: await verifyPending(snapshot.repairs); break;
+    case 4: await acceptVerified(snapshot.repairs); break;
+    case 5: await request('billing/sync', { catalogueId: id }); break;
+  }
+  return readSnapshot(id);
+}
+
+function estimate(events: UsageData['events'], currency: string) {
+  if (!events.length) return money(0, currency);
+  const totals = new Map<string, number>();
+  for (const event of events) {
+    totals.set(event.currency, (totals.get(event.currency) ?? 0) + event.units * event.unit_price);
+  }
+  return [...totals].map(([code, total]) => money(total, code)).join(' + ');
+}
 
 export function Demo() {
-  const [catalogue, setCatalogue] = useState<CatalogueDetail>();
-  const [repairs, setRepairs] = useState<Repair[]>([]);
-  const [usage, setUsage] = useState<UsageData>();
-  const [status, setStatus] = useState('');
-  const [syncComplete, setSyncComplete] = useState(false);
-  const [scanOpen, setScanOpen] = useState(false);
-  const { busy, run } = useAction();
-  const checked = repairs.some((repair) => repair.status) && repairs.every((repair) => repair.status || repair.decision);
-  const eligible = repairs.some((repair) => repair.status === 'Verified' && !repair.decision);
-  const stage = !catalogue ? 0 : !catalogue.scanned_at ? 1 : !repairs.length ? 2 : !checked ? 3 : eligible && !usage?.events.length ? 4 : usage?.events.length && !syncComplete ? 5 : 6;
-  async function refresh(id: string) {
-    const [nextRepairs, nextUsage] = await Promise.all([request<Repair[]>('repairs?catalogue=' + id), request<UsageData>('billing/usage?catalogue=' + id)]);
-    setRepairs(nextRepairs); setUsage(nextUsage);
-    setSyncComplete(nextUsage.events.length > 0 && nextUsage.events.every((event) => ['Submitted', 'Confirmed'].includes(event.status)));
-  }
-  function advance() {
-    void run(async () => {
-      if (!catalogue) {
-        const loaded = await request<CatalogueDetail>('demo/load', {});
-        setCatalogue(loaded);
-        await refresh(loaded.id);
-        return;
+  const [snapshot, setSnapshot] = useState<Snapshot>();
+  const [action, setAction] = useState<'step' | 'full' | 'reset' | 'reload'>();
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const active = useRef(false);
+
+  useEffect(() => {
+    let mounted = true;
+    readSnapshot()
+      .then((result) => { if (mounted) setSnapshot(result); })
+      .catch((failure: Error) => { if (mounted) setError(failure.message); });
+    return () => { mounted = false; };
+  }, []);
+
+  async function run(mode: NonNullable<typeof action>, restart = false) {
+    if (active.current) return;
+    active.current = true;
+    setAction(mode);
+    setError('');
+    setMessage('');
+    try {
+      if (restart || mode === 'reset') {
+        await request('demo/reset', {});
+        setMessage('Local demo data reset. Existing Stripe events are preserved.');
       }
-      const id = catalogue.id;
-      if (stage === 1) {
-        setCatalogue(await request<CatalogueDetail>('catalogues/' + id + '/scan', {})); setScanOpen(true);
-      } else if (stage === 2) {
-        await request('catalogues/' + id + '/repair', {}); setScanOpen(false);
-      } else if (stage === 3) {
-        await verifyPending(repairs);
-      } else if (stage === 4) {
-        const result = await acceptVerified(repairs);
-        setStatus(result.accepted + ' accepted outcomes · ' + result.stale + ' stale proposals');
-      } else if (stage === 5) {
-        const result = await request<{ submitted: number; failed: number }>('billing/sync', { catalogueId: id });
-        setStatus(result.submitted + (usage?.config.provider === 'stripe' ? ' usage events submitted to Stripe test mode' : ' usage events recorded locally') + ' · ' + result.failed + ' failed');
+      let next = restart || mode === 'reset' || !snapshot ? await readSnapshot() : snapshot;
+      setSnapshot(next);
+      if (mode === 'reset' || mode === 'reload') return;
+
+      for (let index = 0; index < steps.length; index++) {
+        const stage = currentStep(next);
+        if (stage === steps.length) break;
+        if (stage === 5 && next.usage.events.some((event) =>
+          ['Pending', 'Failed'].includes(event.status) && event.provider !== next.usage.config.provider)) {
+          throw new Error('Restore the billing provider used when these outcomes were accepted, or reset the local demo to start over.');
+        }
+        if (mode === 'full' && stage === 5 && next.usage.config.provider === 'stripe') break;
+
+        const updated = await advance(next);
+        setSnapshot(updated);
+        if (currentStep(updated) <= stage) {
+          const failedEvent = updated.usage.events.find((event) => event.status === 'Failed');
+          throw new Error(failedEvent?.error || 'This step did not finish. Review the saved results and retry.');
+        }
+        next = updated;
+        if (mode === 'step') break;
       }
-      await refresh(id);
-    });
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'The demo could not continue.');
+      try {
+        setSnapshot(await readSnapshot());
+      } catch {
+        // Keep the last visible snapshot and the original failure message.
+      }
+    } finally {
+      active.current = false;
+      setAction(undefined);
+    }
   }
-  return <><PageHeading title="Try the outcome billing demo" description="Follow a sample catalogue from validation to an evidence-backed billing receipt."><Badge label="DEMO MODE" /></PageHeading>
-    <div className="notice demo-note"><CirclePlay size={17} /><p>Sample proposals use a deterministic local demo engine. Billing uses the configured provider, shown on the receipt.</p></div>
-    <div className="demo-grid"><section className="panel demo-steps"><div className="panel-head"><h2>Demo workflow</h2></div><ol>{stepLabels.map((label, index) => {
-      const Icon = stepIcons[index];
-      return <li key={label} className={index === stage ? 'current-step' : ''}><span className="tile-icon">{index < stage ? <Check size={17} /> : <Icon size={17} />}</span><span>{label}</span>{index === stage && <ArrowRight size={15} />}</li>;
-    })}</ol></section>
-    <section className="panel demo-stage"><div className="panel-head"><div><h2>{stepLabels[stage] ?? (usage?.events.length ? 'Your usage receipt is ready' : 'No new billable outcomes')}</h2><p>{catalogue ? catalogue.name + ' · ' + catalogue.products.length + ' products' : 'Start with the Field Supply sample catalogue'}</p></div></div>
-      <div className="demo-content">
-      <p>{[
-        'The sample contains 20 products with common catalogue data problems.',
-        'Find missing prices, inconsistent categories, malformed availability and other data issues.',
-        'Generate proposals for the five walkthrough products. Product P004 deliberately produces two identical proposals.',
-        'Verify corrections independently. Missing prices require source evidence, and repeated proposals are rejected.',
-        'Accept the verified proposals to create one ledger event per unique outcome.',
-        'Sync eligible usage using the provider configured for this workspace.',
-        usage?.events.length ? 'Inspect each accepted outcome, its evidence and its meter event status.' : 'Inspect the verification evidence to see why these proposals produced zero new billable units.',
-      ][stage]}</p>
-      <div className="actions">{stage === 6 ? <Badge label="Complete" /> : <Button disabled={busy} onClick={advance}>{busy ? 'Working…' : stepLabels[stage]}<ArrowRight size={16} /></Button>}
-      {catalogue && <Button disabled={busy} variant="secondary" onClick={() => void run(async () => {
-        await request('demo/reset', {}); setCatalogue(undefined); setRepairs([]); setUsage(undefined); setStatus('Local demo reset. External Stripe events were unaffected.'); setSyncComplete(false); setScanOpen(false);
-      })}><RotateCcw size={15} /> Reset local demo</Button>}</div></div>
-      {status && <div className="notice" role="status">{status}</div>}
-    </section></div>
-    {!!catalogue?.issues.length && <section className="panel"><div className="panel-head"><h2>{catalogue.issues.length} detected issues</h2><Button variant="secondary" onClick={() => setScanOpen((open) => !open)} aria-expanded={scanOpen}>{scanOpen ? 'Hide findings' : 'Show findings'}</Button></div>{scanOpen && <IssueTable catalogue={catalogue} />}</section>}
-    {repairs.length > 0 && <section><div className="section-line"><h2>Repair proposals</h2><span>{repairs.length} attempts</span></div><RepairList readonly repairs={repairs} change={() => {}} /></section>}
-    {!!usage?.events.length && <section className="panel"><div className="panel-head"><div><h2>Evidence-backed receipt</h2><p>{usage.events.length} accepted outcomes · {money(usage.events.reduce((sum, event) => sum + event.units * event.unit_price, 0), usage.config.currency)} local usage estimate</p></div>
-      <Button asChild variant="ghost"><Link href="/dashboard/billing">Open billing <ArrowRight size={15} /></Link></Button></div><Ledger events={usage.events} /></section>}
-  </>;
+
+  const config = snapshot?.usage.config;
+  const events = snapshot?.usage.events ?? [];
+  const stage = snapshot ? currentStep(snapshot) : 0;
+  const complete = stage === steps.length;
+  const local = config?.provider === 'demo';
+  const total = estimate(events, config?.currency ?? 'inr');
+  const findings = snapshot?.catalogue?.issues.length ?? 0;
+  const attempts = snapshot?.repairs.length ?? 0;
+  const excluded = snapshot?.repairs.filter((repair) => ['Rejected', 'Manual review'].includes(repair.displayStatus)).length ?? 0;
+
+  return (
+    <div className={styles.demo}>
+      <header className={styles.hero}>
+        <div>
+          <div className={styles.mode}>
+            <strong><CirclePlay size={13} aria-hidden /> DEMO MODE</strong>
+            {config && <span>{local ? 'Local proposals and billing' : 'Local proposals · Stripe test billing'}</span>}
+          </div>
+          <h1>See FixMeter earn each billable unit.</h1>
+          <p>Follow a real sample run from finding broken catalogue data to a receipt backed by merchant-approved repairs.</p>
+        </div>
+        <section className={styles.summary} aria-label="Live demo usage summary">
+          <span className={styles.summaryTitle}><Receipt size={15} aria-hidden /> Local usage estimate</span>
+          <strong className={styles.amount}>{config ? total : '—'}</strong>
+          <dl className={styles.stats}>
+            <div><dt>Findings</dt><dd>{snapshot ? findings : '—'}</dd></div>
+            <div><dt>Attempts</dt><dd>{snapshot ? attempts : '—'}</dd></div>
+            <div><dt>Billable units</dt><dd>{snapshot ? events.reduce((sum, event) => sum + event.units, 0) : '—'}</dd></div>
+          </dl>
+        </section>
+      </header>
+
+      {!snapshot ? (
+        error ? <section className={'panel ' + styles.stage}>
+          <p className={styles.feedback} role="alert">{error}</p>
+          <div className={styles.stageActions}><Button disabled={!!action} onClick={() => void run('reload')}>Retry loading demo</Button></div>
+        </section> : <Skeleton />
+      ) : !config?.demo ? (
+        <section className={'panel ' + styles.stage}>
+          <h2>Demo mode is disabled</h2>
+          <p className={styles.stageDescription}>Enable the local demo in the server configuration to run the walkthrough.</p>
+          <div className={styles.stageActions}><Button asChild variant="secondary"><Link href="/dashboard/settings">Open settings</Link></Button></div>
+        </section>
+      ) : (
+        <>
+          <div className={styles.workspace}>
+            <nav className={'panel ' + styles.rail} aria-label="Demo progress">
+              <div className={styles.railTitle}><h2>Walkthrough</h2><span>{stage}/{steps.length} complete</span></div>
+              <div className={styles.progress} role="progressbar" aria-label="Demo steps completed" aria-valuenow={stage} aria-valuemin={0} aria-valuemax={steps.length}>
+                <span style={{ width: stage / steps.length * 100 + '%' }} />
+              </div>
+              <ol className={styles.stepList}>
+                {steps.map(({ label, Icon }, index) => (
+                  <li key={label} aria-current={index === stage ? 'step' : undefined} className={index < stage ? styles.done : undefined}>
+                    {index < stage ? <Check size={16} aria-hidden /> : <Icon size={16} aria-hidden />}
+                    {label}
+                  </li>
+                ))}
+              </ol>
+            </nav>
+            <section className={'panel ' + styles.stage} aria-busy={!!action}>
+              <p className={styles.stageMeta}>{complete ? 'Walkthrough complete' : 'Step ' + (stage + 1) + ' of ' + steps.length}</p>
+              <h2>{complete ? events.length ? 'Your usage receipt is ready' : 'No new billable outcomes' : steps[stage].label}</h2>
+              <p className={styles.stageDescription}>{complete
+                ? events.length ? excluded + ' attempts were excluded. The receipt shows the evidence and billing status for every accepted repair.' : 'The proposals in this run produced no new billable units. Open the proposal evidence for details.'
+                : steps[stage].detail}</p>
+              <div className={styles.stageActions}>
+                {local && !complete && stage < 5 && (
+                  <Button disabled={!!action} onClick={() => void run('full')}><CirclePlay size={16} /> {action === 'full' ? 'Running demo…' : stage === 0 ? 'Run full demo' : 'Finish demo'}</Button>
+                )}
+                {!complete && (
+                  <Button variant={local && stage < 5 ? 'secondary' : 'primary'} disabled={!!action} onClick={() => void run('step')}>
+                    {action === 'step' ? 'Working…' : steps[stage].label}<ArrowRight size={16} />
+                  </Button>
+                )}
+                {complete && local && <Button disabled={!!action} onClick={() => void run('full', true)}><RotateCcw size={15} /> {action === 'full' ? 'Running demo…' : 'Run again'}</Button>}
+                {snapshot.catalogue && <Button disabled={!!action} variant="ghost" onClick={() => void run('reset')}><RotateCcw size={15} /> Reset local demo</Button>}
+              </div>
+              {error && <p className={styles.feedback} role="alert">{error}</p>}
+              {!error && message && action !== 'full' && <p className={styles.feedback} role="status">{message}</p>}
+              {snapshot.catalogue && findings > 0 && (
+                <details className={styles.evidence} open={stage === 2 || undefined}>
+                  <summary>Inspect {findings} detected issues</summary>
+                  <IssueTable catalogue={snapshot.catalogue} />
+                </details>
+              )}
+            </section>
+          </div>
+
+          {events.length > 0 && (
+            <section className={'panel ' + styles.ledger}>
+              <div className="panel-head">
+                <div>
+                  <h2>Evidence-backed receipt</h2>
+                  <p>{events.length} accepted outcomes · {total} local usage estimate</p>
+                </div>
+                <Button asChild variant="ghost"><Link href="/dashboard/billing">Open billing <ArrowRight size={15} /></Link></Button>
+              </div>
+              <Ledger events={events} />
+            </section>
+          )}
+
+          {attempts > 0 && (
+            <section>
+              <div className="section-line">
+                <h2>Repair proposals</h2>
+                {excluded ? <Badge label={excluded + ' excluded'} /> : <span>{attempts} attempts</span>}
+              </div>
+              <RepairList readonly repairs={snapshot.repairs} change={() => {}} />
+            </section>
+          )}
+        </>
+      )}
+    </div>
+  );
 }
