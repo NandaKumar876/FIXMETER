@@ -2,7 +2,7 @@
 import { useRef, useState } from 'react';
 import Papa from 'papaparse';
 import Link from 'next/link';
-import { ArrowRight, Download, FileSpreadsheet, ScanLine, Sparkles, Upload } from 'lucide-react';
+import { ArrowRight, Download, FileSpreadsheet, ScanLine, Search, Sparkles, Upload } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { fields, limit, parseCsv, type Field, type ProductData } from '@/core/catalogue';
@@ -15,12 +15,34 @@ export function Products({ rows }: { rows: ProductData[] }) {
     <tbody>{rows.map((row, index) => <tr key={index}><td className="mono">{row.product_id}</td><td>{row.title || '—'}</td><td>{row.category || '—'}</td><td>{row.price ? row.currency + ' ' + row.price : '—'}</td><td>{row.availability || '—'}</td><td>{row.condition || '—'}</td></tr>)}</tbody></table></div>;
 }
 export function Catalogues() {
-  const { data, error } = useData<CatalogueSummary[]>('catalogues');
+  const { data, error, reload } = useData<CatalogueSummary[]>('catalogues');
+  const [search, setSearch] = useState('');
+  const [status, setStatus] = useState('all');
+  const visible = data?.filter((row) =>
+    row.name.toLowerCase().includes(search.trim().toLowerCase()) &&
+    (status === 'all' || (status === 'scanned') === Boolean(row.scanned_at)));
   return <><PageHeading title="Catalogues" description="Upload, scan and export your product catalogues."><Button asChild><Link href="/dashboard/upload"><Upload size={16} /> Upload catalogue</Link></Button></PageHeading>
-    {error ? <p role="alert">{error}</p> : !data ? <Skeleton /> : !data.length ? <Empty title="No catalogues yet" href="/dashboard/upload" action="Upload a CSV">Add your first catalogue to start detecting data issues.</Empty> :
-      <section className="panel table-scroll"><table><thead><tr><th>Catalogue</th><th>Rows</th><th>Detected issues</th><th>Last scanned</th><th /></tr></thead><tbody>
-        {data.map((row) => <tr key={row.id}><td><Link className="row-link" href={'/dashboard/catalogues/' + row.id}><FileSpreadsheet size={18} />{row.name}</Link>{row.is_demo ? <Badge label="DEMO MODE" /> : null}</td><td>{row.products}</td><td>{row.issues}</td><td>{row.scanned_at ? new Date(row.scanned_at).toLocaleString() : 'Awaiting scan'}</td><td><Link href={'/dashboard/catalogues/' + row.id} aria-label={'View ' + row.name}><ArrowRight size={17} /></Link></td></tr>)}
-      </tbody></table></section>}
+    {error ? <div className="panel p-4"><p role="alert" className="error">{error}</p><Button variant="secondary" className="mt-3" onClick={reload}>Retry loading catalogues</Button></div> :
+      !data || !visible ? <Skeleton label="Loading catalogues" /> : !data.length ? <Empty title="No catalogues yet" href="/dashboard/upload" action="Upload a CSV">Add your first catalogue to start detecting data issues.</Empty> :
+      <section className="panel">
+        <div className="panel-head flex-wrap">
+          <label className="workspace-search"><Search size={15} aria-hidden /><input type="search" aria-label="Search catalogues" placeholder="Search catalogues" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
+          <label className="flex flex-wrap items-center gap-2 text-xs font-semibold">Scan status
+            <select value={status} onChange={(event) => setStatus(event.target.value)}>
+              <option value="all">All catalogues</option><option value="scanned">Scanned</option><option value="unscanned">Awaiting scan</option>
+            </select>
+          </label>
+          <p className="result-count" role="status">{visible.length} of {data.length} catalogues</p>
+        </div>
+        {visible.length ? <div className="table-scroll"><table><thead><tr><th>Catalogue</th><th>Rows</th><th>Detected issues</th><th>Last scanned</th><th><span className="sr-only">Open catalogue</span></th></tr></thead><tbody>
+          {visible.map((row) => <tr key={row.id}>
+            <td><Link className="row-link" href={'/dashboard/catalogues/' + row.id}><FileSpreadsheet size={18} aria-hidden />{row.name}</Link>{row.is_demo ? <Badge label="DEMO MODE" /> : null}</td>
+            <td>{row.products}</td><td>{row.scanned_at ? row.issues : '—'}</td>
+            <td>{row.scanned_at ? <time dateTime={row.scanned_at}>{new Date(row.scanned_at).toLocaleString()}</time> : <Badge label="Awaiting scan" />}</td>
+            <td><Link href={'/dashboard/catalogues/' + row.id} aria-label={'View ' + row.name}><ArrowRight size={17} aria-hidden /></Link></td>
+          </tr>)}
+        </tbody></table></div> : <Empty title="No matching catalogues"><button type="button" className="font-semibold text-indigo-700 underline" onClick={() => { setSearch(''); setStatus('all'); }}>Clear filters</button></Empty>}
+      </section>}
   </>;
 }
 export function IssueTable({ catalogue }: { catalogue: CatalogueDetail }) {
