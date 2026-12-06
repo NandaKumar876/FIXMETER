@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { Activity, ArrowRight, BadgeIndianRupee, Boxes, ChartNoAxesCombined, CircleCheck, CircleDollarSign, ClipboardList, ScanLine, ShieldCheck, Upload } from 'lucide-react';
+import { Activity, ArrowRight, ArrowUpRight, BadgeIndianRupee, Boxes, ChartNoAxesCombined, CircleCheck, CircleDollarSign, ClipboardList, ScanLine, ShieldCheck, Upload } from 'lucide-react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { money } from '@/core/billing';
 import { useData } from './data';
@@ -17,22 +17,34 @@ export function Overview({ analytics = false }: { analytics?: boolean }) {
   const activity = useData<ActivityItem[]>('activity');
   const data = result.data;
   const stats = data ? [
-    { label: 'Products scanned', value: data.scanned, Icon: ScanLine, tone: 'indigo' },
-    { label: 'Issues detected', value: data.issues, Icon: ClipboardList, tone: 'amber' },
-    { label: 'Verified repairs', value: data.verified, Icon: ShieldCheck, tone: 'emerald' },
-    { label: 'Verification rate', value: data.successRate + '%', Icon: ChartNoAxesCombined, tone: 'indigo' },
-    { label: 'Billable usage', value: data.units, Icon: CircleDollarSign, tone: 'indigo' },
-    { label: 'Estimated savings', value: money(data.savings, data.config.currency), Icon: BadgeIndianRupee, tone: 'emerald' },
+    { label: 'Products scanned', value: data.scanned, Icon: ScanLine, tone: 'indigo', href: '/dashboard/catalogues' },
+    { label: 'Issues detected', value: data.issues, Icon: ClipboardList, tone: 'amber', href: '/dashboard/catalogues' },
+    { label: 'Verified repairs', value: data.verified, Icon: ShieldCheck, tone: 'emerald', href: '/dashboard/verification' },
+    { label: 'Verification rate', value: data.successRate + '%', Icon: ChartNoAxesCombined, tone: 'indigo', href: '/dashboard/verification' },
+    { label: 'Billable usage', value: data.units, Icon: CircleDollarSign, tone: 'indigo', href: '/dashboard/billing' },
+    { label: 'Estimated savings', value: money(data.savings, data.config.currency), Icon: BadgeIndianRupee, tone: 'emerald', href: '/dashboard/billing' },
   ] : [];
   return <><PageHeading title={analytics ? 'Performance analytics' : 'Workspace overview'} description={analytics ? 'Measure verification quality and outcome-based costs.' : 'Track catalogue quality, verified repairs and outcome-based spend.'}><Button asChild><Link href="/dashboard/upload"><Upload size={16} /> Upload catalogue</Link></Button></PageHeading>
     {result.error ? <p role="alert">{result.error}</p> : !data ? <Skeleton /> : <>
       {!analytics && !data.scanned && <div className="onboard"><div className="onboard-icon"><Boxes size={23} /></div><div><h2>Start with a catalogue</h2><p>Upload a CSV or run the guided demo with 20 sample products.</p></div><Button asChild variant="secondary"><Link href="/demo">Try the demo <ArrowRight size={15} /></Link></Button></div>}
-      <div className="metric-grid">{stats.map(({ label, value, Icon, tone }) => <article className="panel metric" key={label}><span><i className={'tile-icon ' + tone}><Icon size={16} /></i>{label}</span><strong>{value}</strong></article>)}</div>
+      <div className="metric-grid" aria-label="Workspace metrics">{stats.map(({ label, value, Icon, tone, href }) => (
+        <Link href={href} className="panel metric group relative hover:border-indigo-300!" key={label}>
+          <span><i className={'tile-icon ' + tone} aria-hidden="true"><Icon size={16} /></i>{label}</span>
+          <strong>{value}</strong>
+          <ArrowUpRight size={14} className="absolute right-3 bottom-3 text-slate-400 group-hover:text-indigo-700" aria-hidden />
+        </Link>
+      ))}</div>
       <div className="chart-grid">
         <section className="panel"><div className="panel-head"><div><h2>Verified repairs over time</h2><p>Daily independent verification · last 7 days</p></div><Badge label="Verified" /></div>
           <div className="chart" aria-label="Line chart of verified repairs"><ResponsiveContainer width="100%" height="100%"><AreaChart data={data.trend} margin={{ left: -22, right: 18, top: 8 }}>
             <CartesianGrid vertical={false} stroke="#e7ebf1" strokeDasharray="4 4" /><XAxis dataKey="date" tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: '#64748b' }} /><YAxis allowDecimals={false} tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: '#64748b' }} />
             <Tooltip /><Area type="monotone" dataKey="verified" name="Verified repairs" fill="#e8e5ff" stroke="#6354e8" strokeWidth={2} /></AreaChart></ResponsiveContainer></div>
+          <details className="mx-4 mb-3 text-xs">
+            <summary className="w-fit font-semibold text-indigo-700">View daily values</summary>
+            <dl className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {data.trend.map((day) => <div key={day.date} className="rounded-md bg-slate-50 p-2"><dt>{day.date}</dt><dd className="font-semibold">{day.verified} verified</dd></div>)}
+            </dl>
+          </details>
         </section>
         <section className="panel"><div className="panel-head"><div><h2>Repair attempts</h2><p>Evaluated attempts by result</p></div></div>
           <div className="chart donut" aria-label={data.verified + ' verified and ' + data.failed + ' unsuccessful attempts'}><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={data.verified + data.failed ? [{ name: 'Verified', value: data.verified, fill: '#13a777' }, { name: 'Unsuccessful', value: data.failed, fill: '#ed8c88' }] : [{ name: 'No evaluated attempts', value: 1, fill: '#e9edf4' }]} dataKey="value" innerRadius="57%" outerRadius="80%" stroke="none" />{data.verified + data.failed > 0 && <Tooltip />}</PieChart></ResponsiveContainer><div className="donut-caption"><strong>{data.verified + data.failed}</strong><span>Evaluated</span></div></div>
