@@ -4,7 +4,9 @@
 
 - Start the app and open /demo. Use the local provider for consistent offline pacing.
 - For a Stripe test-mode presentation, configure the meter, price and subscription in advance. Use a fresh sample run before live submission. Stripe usage from an earlier run remains recorded when the local demo is reset.
-- Use Reset local demo if an earlier run is visible. For the local provider the expected receipt is four units and ₹8.00 at the default price.
+- The walkthrough resumes from its saved stage after a refresh. Use **Reset local demo** to start the presentation from the first step.
+- For a quick local rehearsal, choose **Run full demo**. A partial run offers **Finish demo**, and a completed run offers **Run again**. The expected local receipt is four units and ₹8.00 at the default price.
+- Use the individual step buttons for the presentation below so the audience can inspect the findings and verification evidence before acceptance.
 
 ## 0:00–0:20 · The problem
 
