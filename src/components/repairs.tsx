@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { ArrowRight, Check, ShieldCheck, Sparkles, X } from 'lucide-react';
+import { ArrowRight, Check, Search, ShieldCheck, Sparkles, X } from 'lucide-react';
 import { request, useAction, useData } from './data';
 import { Badge, Button, Empty, PageHeading, Skeleton } from './ui';
 import type { Repair } from './types';
@@ -52,15 +52,34 @@ export function RepairList({ repairs, change, readonly }: { repairs: Repair[]; c
 export function Repairs({ catalogue, verification = false }: { catalogue?: string; verification?: boolean }) {
   const { data, error, reload } = useData<Repair[]>('repairs' + (catalogue ? '?catalogue=' + encodeURIComponent(catalogue) : ''));
   const [filter, setFilter] = useState('All');
+  const [search, setSearch] = useState('');
   const { busy, run } = useAction();
   const [summary, setSummary] = useState('');
+  const query = search.trim().toLowerCase();
+  const matching = (data ?? []).filter(({ proposal }) =>
+    [proposal.productId, proposal.field, proposal.field.replaceAll('_', ' ')].some((value) => value.toLowerCase().includes(query)));
+  const visible = matching.filter((row) => filter === 'All' || row.displayStatus === filter);
+  const statuses = ['All', 'Pending', 'Verified', 'Manual review', 'Rejected', 'Accepted', 'Billed'];
   return <><PageHeading title={verification ? 'Verification centre' : 'AI repairs'} description={verification ? 'Review independent checks and accept source-backed corrections.' : 'Inspect proposals, source context and repair attempts.'}>
     <div className="actions"><Button variant="secondary" disabled={busy || !data?.some((row) => !row.status && !row.decision)} onClick={() => void run(async () => { try { await verifyPending(data ?? []); } finally { reload(); } }, 'Pending proposals evaluated')}><ShieldCheck size={16} /> Verify pending</Button>
     <Button disabled={busy || !data?.some((row) => row.status === 'Verified' && !row.decision)} onClick={() => void run(async () => {
       const result = await acceptVerified(data ?? []); setSummary(result.accepted + ' accepted · ' + result.stale + ' no longer eligible'); reload();
     })}><Check size={16} /> Accept all verified</Button></div>
   </PageHeading>{summary && <p className="notice" role="status">{summary}</p>}
-    <div className="filters" aria-label="Filter repairs">{['All', 'Pending', 'Verified', 'Manual review', 'Rejected', 'Accepted', 'Billed'].map((status) => <button key={status} aria-pressed={filter === status} onClick={() => setFilter(status)}>{status}</button>)}</div>
-    {error ? <p role="alert">{error}</p> : !data ? <Skeleton /> : <RepairList repairs={data.filter((row) => filter === 'All' || row.displayStatus === filter)} change={reload} />}
+    <section className="panel p-3" aria-label="Filter repairs">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <label className="workspace-search"><Search size={15} aria-hidden /><input type="search" aria-label="Search by product or field" placeholder="Search product or field" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
+        {data && <p className="result-count" role="status">{visible.length} of {data.length} proposals</p>}
+      </div>
+      <div className="filters mt-2">{statuses.map((status) => {
+        const count = status === 'All' ? matching.length : matching.filter((row) => row.displayStatus === status).length;
+        return <button key={status} type="button" aria-pressed={filter === status} onClick={() => setFilter(status)}>
+          {status}{data && <span className="ml-1 rounded-full bg-slate-100 px-1.5 text-[10px] tabular-nums text-slate-700">{count}</span>}
+        </button>;
+      })}</div>
+    </section>
+    {error ? <p className="error" role="alert">{error}</p> : !data ? <Skeleton label="Loading repair proposals" /> :
+      !visible.length && Boolean(search || filter !== 'All') ? <Empty title="No matching proposals"><button type="button" className="font-semibold text-indigo-700 underline" onClick={() => { setSearch(''); setFilter('All'); }}>Clear filters</button></Empty> :
+      <RepairList repairs={visible} change={reload} />}
   </>;
 }
