@@ -1,0 +1,265 @@
+.demo {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 330px);
+  gap: clamp(20px, 4vw, 56px);
+  align-items: center;
+  padding: clamp(20px, 4vw, 40px);
+  border: 1px solid #252c53;
+  border-radius: 17px;
+  background: #1b2140;
+  color: #fff;
+}
+
+.hero h1 {
+  max-width: 20ch;
+  margin: 10px 0 8px;
+  font-size: clamp(29px, 4vw, 47px);
+  font-weight: 720;
+  line-height: 1.05;
+  letter-spacing: -.055em;
+}
+
+.hero p {
+  max-width: 54ch;
+  color: #d3d9f0;
+}
+
+.mode {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: #d6def7;
+  font-size: 12px;
+}
+
+.mode strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid #6565a0;
+  border-radius: 20px;
+  background: #343465;
+  color: #fff;
+  font-size: 10px;
+  letter-spacing: .07em;
+}
+
+.summary {
+  padding: 15px 16px;
+  border: 1px solid #505882;
+  border-radius: 12px;
+  background: #252d50;
+}
+
+.summaryTitle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #dde5ff;
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.amount {
+  display: block;
+  margin: 4px 0 7px;
+  color: #83edc4;
+  font-size: clamp(24px, 3vw, 36px);
+  font-weight: 710;
+  line-height: 1.12;
+  letter-spacing: -.04em;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px solid #505882;
+}
+
+.stats dt {
+  color: #d3d9f0;
+  font-size: 11px;
+}
+
+.stats dd {
+  margin: 2px 0 0;
+  font-weight: 680;
+  font-size: 16px;
+}
+
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(200px, 275px) minmax(0, 1fr);
+  gap: 15px;
+  align-items: start;
+}
+
+.rail {
+  padding: 15px;
+}
+
+.railTitle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.railTitle span,
+.stepList small,
+.stageMeta {
+  color: #5d6880;
+  font-size: 12px;
+}
+
+.progress {
+  height: 6px;
+  overflow: hidden;
+  margin: 10px 0 16px;
+  border-radius: 6px;
+  background: #efedf8;
+}
+
+.progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #6552e8;
+  transition: width .25s ease;
+}
+
+.stepList {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stepList li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 4px 7px;
+  border-radius: 7px;
+  color: #4f5d76;
+  font-size: 12px;
+  font-weight: 530;
+}
+
+.stepList li[aria-current="step"] {
+  background: #eeebff;
+  color: #4937c3;
+  font-weight: 700;
+}
+
+.stepList li svg {
+  flex: none;
+}
+
+.stepList .done svg {
+  color: #087956;
+}
+
+.stage {
+  min-width: 0;
+  padding: clamp(14px, 3vw, 23px);
+}
+
+.stage h2 {
+  margin: 2px 0 6px;
+  font-size: clamp(19px, 2.5vw, 27px);
+  line-height: 1.15;
+}
+
+.stageDescription {
+  max-width: 65ch;
+  color: #56647d;
+  line-height: 1.55;
+}
+
+.stageActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 15px;
+}
+
+.feedback {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: #f0edff;
+  color: #4e4194;
+  font-size: 12px;
+}
+
+.feedback[role="alert"] {
+  background: #fdebed;
+  color: #942e3a;
+}
+
+.evidence {
+  margin-top: 16px;
+  padding-top: 13px;
+  border-top: 1px solid #e4e8f1;
+}
+
+.evidence summary {
+  width: fit-content;
+  color: #4937c3;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.evidence[open] > summary {
+  margin-bottom: 10px;
+}
+
+.evidence > :last-child {
+  margin-bottom: 0;
+}
+
+.ledger {
+  overflow: hidden;
+}
+
+@media (max-width: 900px) {
+  .workspace {
+    grid-template-columns: minmax(167px, 220px) minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 665px) {
+  .hero,
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stage {
+    grid-row: 1;
+  }
+
+  .stepList {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress span {
+    transition: none;
+  }
+}
