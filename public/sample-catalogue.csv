@@ -1,0 +1,21 @@
+product_id,title,description,category,price,currency,availability,brand,image_url,gtin,condition
+P001,Trail Flask,Everyday trail flask,Travel,249,INR,In Stock,Field Supply,,,new
+P002,Canvas Weekender,Everyday canvas weekender,home living,249,INR,in_stock,Field Supply,,,new
+P003,Desk Lamp,Everyday desk lamp,Home Living,,INR,in_stock,Field Supply,,,new
+P004,Travel Mug,Everyday travel mug,Travel,249,INR,In Stock,Field Supply,,,new
+P005,Wool Blanket,<p>Woven wool throw</p>,Home Living,249,INR,in_stock,Field Supply,,,new
+P006,Kitchen Scale,Everyday kitchen scale,Home Living,249,INR,in_stock,Field Supply,,,new
+P007,Plant Mister,Everyday plant mister,Home Living,249,INR,in_stock,Field Supply,,,new
+P008,Leather Pouch,Everyday leather pouch,Home Living,249,INR,in_stock,Field Supply,,,new
+P009,Linen Apron,Everyday linen apron,Home Living,-24,INR,in_stock,Field Supply,,,new
+P010,Wall Clock,Everyday wall clock,Home Living,249,inr,in_stock,Field Supply,,,new
+P011,Glass Pitcher,Everyday glass pitcher,Home Living,249,INR,in_stock,Field Supply,invalid:url,,new
+P012,Oak Tray,Everyday oak tray,Home Living,249,INR,in_stock,Field Supply,,12345678,new
+P013,Desk Mat,Everyday desk mat,Home Living,249,INR,in_stock,Field Supply,,,NEW
+P014,Cedar Hanger,Everyday cedar hanger,Home Living,249,INR,in_stock,Field Supply,,,new
+P015,Travel Wallet,Everyday travel wallet,Home Living,249,INR,in_stock,Field Supply,,,new
+P016,Book Stand,Everyday book stand,Home Living,249,INR,in_stock,Field Supply,,,new
+P017,Tool Roll,Everyday tool roll,Home Living,249,INR,in_stock,Field Supply,,,new
+P018,Travel Cushion,,Home Living,249,INR,in_stock,Field Supply,,,new
+P019,Soap Dish,Everyday soap dish,Home Living,249,INR,in_stock,Field Supply,,,new
+P020,Cable Clip,Everyday cable clip,Home Living,249,INR,in_stock,Field Supply,,,new
