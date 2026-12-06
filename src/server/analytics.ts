@@ -5,7 +5,7 @@ export function analytics(workspace: Workspace) {
   const attempts = workspace.repairs();
   const outcomes = workspace.usage();
   const activePrice = outcomes.filter((row) => row.currency === config.currency).reduce((sum, row) => sum + row.unit_price * row.units, 0);
-  const reviewed = attempts.filter((row) => row.status);
+  const reviewed = attempts.filter((row) => row.status || row.decision === 'Rejected');
   const verified = reviewed.filter((row) => row.status === 'Verified' && row.decision !== 'Rejected');
   const failed = reviewed.length - verified.length;
   const counts = db.get<{ scanned: number; issues: number }>(String.raw`

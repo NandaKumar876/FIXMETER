@@ -12,9 +12,12 @@ export class Database {
     this.connection.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL');
     this.transaction(() => {
       this.connection.exec('CREATE TABLE IF NOT EXISTS migration (version INTEGER PRIMARY KEY)');
-      if (!this.get('SELECT version FROM migration WHERE version = 1')) {
-        this.connection.exec(readFileSync(join(process.cwd(), 'migrations', '001_initial.sql'), 'utf8'));
-        this.run('INSERT INTO migration VALUES (1)');
+      const migrations = ['001_initial.sql', '002_usage_delivery.sql'];
+      for (const [index, migration] of migrations.entries()) {
+        const version = index + 1;
+        if (this.get('SELECT version FROM migration WHERE version=?', version)) continue;
+        this.connection.exec(readFileSync(join(process.cwd(), 'migrations', migration), 'utf8'));
+        this.run('INSERT INTO migration VALUES (?)', version);
       }
     });
     drizzle(this.connection).run(sql`INSERT OR IGNORE INTO customer VALUES ('merchant', 'Local merchant')`);

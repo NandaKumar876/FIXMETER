@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { detect, parseCsv, proposalSchema, verify, type Field, type Issue, type ProductData, type Proposal } from '../core/catalogue';
+import { detect, parseCsv, proposalSchema, verify, type Issue, type ProductData } from '../core/catalogue';
 import { generateOpenAI, localProposal } from './ai';
 import { AppError, configuration, now } from './config';
 import type { Database } from './database';
@@ -8,7 +8,7 @@ type Catalogue = { id: string; name: string; is_demo: number; archived: number; 
 type Product = { id: string; row_number: number; data: string; original_data: string };
 type StoredIssue = Issue & { id: string; product_id: string; original: string; detected_at: string };
 type RepairRow = { id: string; issue_id: string; proposal: string; engine: string; created_at: string; decision: string | null; status: string | null; evidence: string | null; checked_at: string | null; catalogue_id: string; product_id: string; is_demo: number; usage_status: string | null };
-type Outcome = { id: string; repair_id: string; product_id: string; catalogue_id: string; customer_id: string; field: string; before_value: string; after_value: string; evidence: string; verified_at: string; accepted_at: string; outcome_hash: string; event_id: string; units: number; unit_price: number; currency: string; status: string; provider: string; external_id: string | null; error: string | null };
+type Outcome = { id: string; repair_id: string; product_id: string; product_code: string; catalogue_id: string; customer_id: string; field: string; before_value: string; after_value: string; evidence: string; verified_at: string; accepted_at: string; outcome_hash: string; event_id: string; units: number; unit_price: number; currency: string; status: string; provider: string; external_id: string | null; error: string | null };
 type Audit = { id: number; action: string; detail: string; created_at: string };
 
 export class Workspace {
@@ -33,7 +33,16 @@ export class Workspace {
     return this.db.all<StoredIssue>('SELECT i.* FROM detected_issue i JOIN product p ON p.id=i.product_id WHERE p.catalogue_id=? ORDER BY p.row_number, i.field, i.type', id);
   }
   details(id: string) {
-    return { ...this.catalogue(id), products: this.products(id).map((row) => ({ id: row.id, ...JSON.parse(row.data) as ProductData })), issues: this.issues(id) };
+    const catalogue = this.catalogue(id);
+    const products = this.products(id).map((row) => ({ id: row.id, ...JSON.parse(row.data) as ProductData }));
+    const issues = this.issues(id);
+    const active = new Set(issues.length ? products.flatMap((product) => detect(product, products).map((issue) =>
+      JSON.stringify([product.id, issue.field, issue.type, product[issue.field]]))) : []);
+    return {
+      ...catalogue,
+      products,
+      issues: issues.map((issue) => ({ ...issue, resolved: !active.has(JSON.stringify([issue.product_id, issue.field, issue.type, issue.original])) })),
+    };
   }
   upload(name: string, csv: string, mapping = {}, demo = false) {
     let rows: ProductData[];
@@ -69,17 +78,17 @@ export class Workspace {
       return this.details(id);
     });
   }
-  repairs(catalogueId?: string) {
+  repairs(catalogueId?: string, repairId?: string) {
     const rows = this.db.all<RepairRow>(String.raw`
       SELECT r.*, v.status, v.evidence, v.checked_at, c.id catalogue_id, p.id product_id, c.is_demo, u.status usage_status
       FROM repair_attempt r JOIN detected_issue i ON r.issue_id=i.id JOIN product p ON p.id=i.product_id
       JOIN catalogue c ON c.id=p.catalogue_id LEFT JOIN verification_result v ON v.repair_id=r.id
       LEFT JOIN accepted_outcome o ON o.repair_id=r.id LEFT JOIN usage_event u ON u.outcome_id=o.id
-      WHERE c.archived=0 AND (? IS NULL OR c.id=?) ORDER BY r.created_at DESC, r.rowid DESC
-    `, catalogueId ?? null, catalogueId ?? null);
+      WHERE c.archived=0 AND (? IS NULL OR c.id=?) AND (? IS NULL OR r.id=?) ORDER BY r.created_at DESC, r.rowid DESC
+    `, catalogueId ?? null, catalogueId ?? null, repairId ?? null, repairId ?? null);
     return rows.map((row) => ({
       ...row, proposal: proposalSchema.parse(JSON.parse(row.proposal)), evidence: row.evidence ? JSON.parse(row.evidence) as string[] : [],
-      displayStatus: row.decision === 'Accepted' && row.usage_status === 'Confirmed' ? 'Billed' : row.decision || row.status || 'Pending',
+      displayStatus: row.decision || row.status || 'Pending',
     }));
   }
   async propose(catalogueId: string, retry?: string) {
@@ -88,7 +97,7 @@ export class Workspace {
     const products = this.products(catalogueId);
     const source = products.map((row) => JSON.parse(row.original_data) as ProductData);
     const current = new Map(products.map((row) => [row.id, JSON.parse(row.data) as ProductData]));
-    const attempted = new Set(this.repairs(catalogueId).filter((row) => row.decision !== 'Rejected' && row.status !== 'Rejected' && row.status !== 'Manual review').map((row) => row.issue_id));
+    const attempted = new Set(this.repairs(catalogueId).map((row) => row.issue_id));
     const inputs = this.issues(catalogueId).flatMap((issue) => {
       const product = current.get(issue.product_id);
       if (!product || (retry ? issue.id !== retry : attempted.has(issue.id)) || !detect(product, source).some((found) => found.type === issue.type && found.field === issue.field) || product[issue.field] !== issue.original) return [];
@@ -117,7 +126,7 @@ export class Workspace {
     return this.repairs(catalogueId);
   }
   private load(id: string) {
-    const row = this.repairs().find((attempt) => attempt.id === id);
+    const [row] = this.repairs(undefined, id);
     if (!row) throw new AppError('Repair was not found.', 404);
     const issue = this.db.get<StoredIssue>('SELECT * FROM detected_issue WHERE id=?', row.issue_id)!;
     const products = this.products(row.catalogue_id);
@@ -174,7 +183,7 @@ export class Workspace {
         outcomeId, id, issue.id, issue.product_id, row.catalogue_id, 'merchant', issue.field, issue.original, row.proposal.suggestedValue, JSON.stringify(result.evidence), row.checked_at, acceptedAt, this.outcomeHash(item));
       this.db.run('INSERT INTO usage_event(id, outcome_id, provider, units, unit_price, currency) VALUES (?, ?, ?, 1, ?, ?)',
         randomUUID(), outcomeId, this.config.provider, this.config.unitPrice, this.config.currency);
-      const updated: ProductData = { ...product, [issue.field as Field]: row.proposal.suggestedValue };
+      const updated: ProductData = { ...product, [issue.field]: row.proposal.suggestedValue };
       this.db.run('UPDATE product SET data=? WHERE id=?', JSON.stringify(updated), issue.product_id);
       this.db.run('UPDATE repair_attempt SET decision=? WHERE id=?', 'Accepted', id);
       this.log('Outcome accepted', product.product_id + ' · ' + issue.field, row.catalogue_id);
@@ -183,8 +192,10 @@ export class Workspace {
   }
   usage(catalogueId?: string) {
     return this.db.all<Outcome>(String.raw`
-      SELECT o.*, u.id event_id, u.units, u.unit_price, u.currency, u.status, u.provider, u.external_id, u.error
+      SELECT o.*, json_extract(p.original_data, '$.product_id') product_code,
+        u.id event_id, u.units, u.unit_price, u.currency, u.status, u.provider, u.external_id, u.error
       FROM accepted_outcome o JOIN usage_event u ON u.outcome_id=o.id JOIN catalogue c ON c.id=o.catalogue_id
+      JOIN product p ON p.id=o.product_id
       WHERE c.archived=0 AND (? IS NULL OR c.id=?) ORDER BY o.accepted_at DESC
     `, catalogueId ?? null, catalogueId ?? null);
   }

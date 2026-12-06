@@ -1,0 +1,11 @@
+import type { Issue, ProductData, Proposal } from '@/core/catalogue';
+export type Config = { provider: 'demo' | 'stripe'; currency: string; unitPrice: number; openai: boolean; demo: boolean };
+export type Catalogue = { id: string; name: string; is_demo: number; created_at: string; scanned_at: string | null };
+export type CatalogueSummary = Catalogue & { products: number; issues: number };
+export type CatalogueDetail = Catalogue & { products: (ProductData & { id: string })[]; issues: (Issue & { id: string; product_id: string; original: string; detected_at: string; resolved: boolean })[] };
+export type Repair = { id: string; issue_id: string; catalogue_id: string; proposal: Proposal; engine: string; decision: string | null; status: string | null; displayStatus: string; evidence: string[] };
+export type Usage = { id: string; event_id: string; repair_id: string; product_code: string; field: string; before_value: string; after_value: string; evidence: string; outcome_hash: string; accepted_at: string; verified_at: string; units: number; unit_price: number; currency: string; status: string; provider: string; external_id: string | null; error: string | null };
+export type UsageData = { events: Usage[]; config: Config };
+export type Invoice = { id: string; number: string | null; status: string | null; total: number; currency: string; url: string | null; created: number };
+export type ActivityItem = { id: number; action: string; detail: string; created_at: string };
+export type Metrics = { scanned: number; issues: number; verified: number; failed: number; accepted: number; attempts: number; successRate: number; units: number; costs: number; savings: number; trend: { date: string; verified: number; cost: number }[]; categories: { name: string; count: number }[]; config: Config };
