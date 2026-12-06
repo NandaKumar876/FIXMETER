@@ -145,7 +145,3 @@ Production-mode packaging is suitable for a private, single-user Node host with 
 - Displayed savings use hypothetical per-attempt pricing at the same unit price. They are independent of provider costs and profit. FixMeter does not estimate AI operating costs without actual usage data.
 - Usage is synced on demand. Run periodic sync and reconcile ambiguous provider responses before operating a hosted billing service.
 - Automated provider tests use mocks or locally signed fixtures. Run Stripe and OpenAI sandbox checks after configuring credentials.
-
-## Hackathon pitch
-
-Most AI pricing meters the attempt. FixMeter meters the correction that independently passed verification and earned merchant approval. Upload the sample, watch a missing price abstain and a repeated repair fail deduplication, then inspect the four accepted outcomes behind the ₹8 receipt. See DEMO_SCRIPT.md for the two-minute walkthrough.
