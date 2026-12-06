@@ -203,13 +203,14 @@ export function Demo() {
                 : steps[stage].detail}</p>
               <div className={styles.stageActions}>
                 {local && !complete && stage < 5 && (
-                  <Button disabled={!!action} onClick={() => void run('full')}><CirclePlay size={16} /> {action === 'full' ? 'Running demo…' : stage === 0 ? 'Run full demo' : 'Finish demo'}</Button>
+                  <Button pending={action === 'full'} disabled={!!action} onClick={() => void run('full')}>{action !== 'full' && <CirclePlay size={16} aria-hidden />} {action === 'full' ? 'Running demo…' : stage === 0 ? 'Run full demo' : 'Finish demo'}</Button>
                 )}
                 {!complete && (
-                  <Button variant={local && stage < 5 ? 'secondary' : 'primary'} disabled={!!action} onClick={() => void run('step')}>
-                    {action === 'step' ? 'Working…' : steps[stage].label}<ArrowRight size={16} />
+                  <Button variant={local && stage < 5 ? 'secondary' : 'primary'} pending={action === 'step'} disabled={!!action} onClick={() => void run('step')}>
+                    {action === 'step' ? 'Working…' : steps[stage].label}{action !== 'step' && <ArrowRight size={16} aria-hidden />}
                   </Button>
                 )}
+                {complete && events.length > 0 && <Button asChild variant="secondary"><a href="#demo-receipt">View receipt <ArrowRight size={15} aria-hidden /></a></Button>}
                 {complete && local && <Button disabled={!!action} onClick={() => void run('full', true)}><RotateCcw size={15} /> {action === 'full' ? 'Running demo…' : 'Run again'}</Button>}
                 {snapshot.catalogue && <Button disabled={!!action} variant="ghost" onClick={() => void run('reset')}><RotateCcw size={15} /> Reset local demo</Button>}
               </div>
@@ -225,7 +226,7 @@ export function Demo() {
           </div>
 
           {events.length > 0 && (
-            <section className={'panel ' + styles.ledger}>
+            <section id="demo-receipt" tabIndex={-1} className={'panel scroll-mt-22 ' + styles.ledger}>
               <div className="panel-head">
                 <div>
                   <h2>Evidence-backed receipt</h2>
@@ -238,7 +239,7 @@ export function Demo() {
           )}
 
           {attempts > 0 && (
-            <section>
+            <section aria-label="Repair proposals">
               <div className="section-line">
                 <h2>Repair proposals</h2>
                 {excluded ? <Badge label={excluded + ' excluded'} /> : <span>{attempts} attempts</span>}
